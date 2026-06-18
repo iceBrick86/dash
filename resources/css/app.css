@@ -1,0 +1,122 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+}
+body{
+    font-family: "Poppins", sans-serif;
+}
+@layer components{
+    .btn-primary{
+        @apply bg-[#0C7779] text-white py-1.5 px-3 rounded text-sm cursor-pointer flex gap-2 items-center;
+        @variant hover{
+            @apply bg-[#005461];
+        }
+    }
+    .btn-gray{
+        @apply bg-gray-200 rounded border border-gray-400 text-gray-800 text-sm px-3 py-0.5 cursor-pointer;
+    }
+    .input{
+        @apply text-sm border border-gray-300 w-full rounded-xl py-2 px-4;
+    }
+    .label{
+        @apply absolute transition-all duration-200 pointer-events-none
+                   /* 2. BASE STYLE*/
+                   -top-2 left-2 bg-white px-1 text-xs text-blue-500
+                   /* 3. EMPTY STYLE */
+                   peer-placeholder-shown:top-2 peer-placeholder-shown:left-4 peer-placeholder-shown:text-sm peer-placeholder-shown:text-gray-300 peer-placeholder-shown:bg-transparent
+                   /* 4. FOCUS STYLE */
+                   peer-focus:-top-2 peer-focus:left-2 peer-focus:text-xs peer-focus:text-gray-500 peer-focus:bg-white focus:border-0
+    }
+    
+    .bg-primary{
+        @apply bg-[#0C7779];
+    }
+    .bg-primary-dark{
+        @apply bg-[#005461]
+    }
+    .bg-secondary{
+        @apply bg-[#249E94]
+    }
+    .bg-light{
+        @apply bg-[#3BC1A8]
+    }
+    .text-primary{
+        @apply text-[#0C7779]
+    }
+    .text-primary-dark{
+        @apply text-[#005461]
+    }
+    .text-secondary{
+        @apply text-[#249E94]
+    }
+    .text-light{
+        @apply text-[#3BC1A8]
+    }
+
+    .table th{
+        @apply text-center p-3 bg-gray-200/40 font-normal text-xs border border-gray-300 uppercase text-gray-600;
+
+        @variant last{
+            @apply border-r-0
+        }
+
+        @variant first{
+            @apply border-l-0 w-10
+        }
+    }
+    .table td{
+        @apply text-center p-3 font-normal text-sm border-b border-gray-300 text-gray-800;
+    }
+    .table tr:last-child td{
+        @apply border-b-0
+    }
+
+
+    .previleges-table th{
+        @apply border border-gray-200 py-3 text-sm font-medium bg-gray-50
+    }
+
+    .previleges-table td{
+        @apply p-3 align-middle text-center text-sm text-gray-700
+    }
+
+    .previleges-table tr:hover td{
+        @apply bg-gray-50/70
+    }
+
+    .previleges-table tr th:first-child{
+        @apply text-left
+    }
+
+
+    .overflow-scrollar::-webkit-scrollbar{
+        @apply w-0.75
+    }
+    .overflow-scrollar::-webkit-scrollbar-thumb{
+        @apply w-1 bg-[#46b04a]
+    }
+
+}
+
+
+@theme{
+    --animate-slide-down : slide-down 400ms cubic-bezier(0.28, 0.03, 0.26, 0.25) forwards;
+    @keyframes slide-down {
+        from{
+            transform : scale(0.8);
+            opacity: 0;
+        }
+        to{
+            transform : scale(1);
+            opacity: 1;
+        }
+    }
+}

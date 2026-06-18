@@ -1,0 +1,347 @@
+import React, { useEffect, useState } from 'react'
+import { DeleteActionButton, LoadingSpinner, PageDescription, PageHeading, PageWraper } from '../../../Components/Helper'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useForm } from '@inertiajs/react'
+import { route } from 'ziggy-js'
+import { Checkbox, Input, SecondaryButton } from '../../../Components/Form'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ArrowRight01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import toast from 'react-hot-toast'
+import axios from 'axios'
+import { responseHandler } from '../../../config/utils'
+
+const Warehouse = ({warehouse}) => {
+
+    const [editing, setEditing] = useState(false)
+
+    return (
+        <PageWraper>
+            <div className='my-5'>
+                <PageHeading>Warehouse | <span className='text-primary'>{warehouse?.name}</span></PageHeading>
+                <PageDescription>Veiw and modify the warehouse layout here.</PageDescription>
+            </div>
+            <div className="my-3">
+                <div className="flex gap-2">Editing : <Checkbox checked={editing} onChange={() => setEditing(!editing)}/></div>
+            </div>
+            <div className='container grid grid-cols-9'>
+                <WarehouseInnerStructure selectedWarehouse={warehouse?.id}editing={editing}/>
+            </div>
+        </PageWraper>
+    )
+}
+
+
+
+const WarehouseInnerStructure = ({selectedWarehouse, editing = false}) => {
+
+    const [selectedPath, setSelectedPath] = useState({lane : null, bay : null, level : null})
+
+    const { data : warehouseLanes = [] } = useQuery({
+        queryKey : ['selected-warehouse-lanes', selectedWarehouse],
+        queryFn : () => axios.get(route('warehouse.get.lanes', {warehouseId : selectedWarehouse})).then(res => res.data || []),
+        enabled : !!selectedWarehouse,
+    })
+
+    return <div className='col-span-9'>
+        <div className="grid grid-cols-5 gap-2">
+            <div className="col-span-1 py-5">
+                <Lanes
+                    lanesArray={warehouseLanes}
+                    selectedWarehouse={selectedWarehouse}
+                    activeLane={selectedPath.lane}
+                    onSelect={id => setSelectedPath({lane : id, bay: null, level : null})}
+                    editing={editing}
+                />
+            </div>
+
+            {
+                selectedPath.lane &&
+                <div className="col-span-1 py-5">
+                    <Bays
+                        selectedWarehouse={selectedWarehouse}
+                        selectedLane={selectedPath.lane}
+                        activeRow={selectedPath.bay}
+                        onSelect={ id => setSelectedPath(prev => ({...prev, bay : id, level : null}))}
+                        editing={editing}
+                        activeBay={selectedPath.bay}    
+                    />
+                </div>
+            }
+
+            {
+                selectedPath.bay &&
+                <div className="col-span-1 py-5">
+                    <Level 
+                        selectedWarehouse={selectedWarehouse}
+                        selectedLane={selectedPath.lane}
+                        selectedBay={selectedPath.bay}
+                        activeLevel={selectedPath.level}
+                        onSelect={ id => setSelectedPath(prev => ({...prev, level : id}))}
+                        editing={editing}
+                    />
+                </div>
+            }
+
+            {
+                selectedPath.level &&
+                <div className="col-span-2 py-5">
+                    <Basket
+                        selectedWarehouse={selectedWarehouse}
+                        selectedLane={selectedPath.lane}
+                        selectedBay={selectedPath.bay}
+                        selectedLevel={selectedPath.level} 
+                        editing={editing}/>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+function reduceArchitecture(type = '', setterFn = () => {}, queryClient, queryKey, data){
+    return useMutation({
+        mutationFn: (id) => axios.post(route('warehouse.basket.remove', { type: type, id}, {...data})),
+        onSuccess: () => {
+            toast.success(`${type.toUpperCase()} Removed`);
+            setterFn(null)
+            queryClient.invalidateQueries({ queryKey: [queryKey], exact: false });
+        },
+        onError: (err) => {
+            const errors = err.response?.data?.errors;
+            const firstError = errors ? Object.values(errors)[0][0] : "Something went wrong";
+            toast.error(firstError);
+        }
+    })
+}
+
+const Lanes = ({lanesArray = [], selectedWarehouse, activeLane, onSelect = () => {}, editing}) => {
+    const {data, setData, post, processing} = useForm({
+        "warehouse_id" : selectedWarehouse,
+        "lane_count" : 1
+    })
+
+    const queryClient = useQueryClient()
+
+    const {mutate : deleteLane, isPending} = reduceArchitecture('lane', () => {}, queryClient, 'selected-warehouse-lanes', {warehouse_id : selectedWarehouse})
+
+    useEffect(() => {
+        setData("warehouse_id", selectedWarehouse)
+    }, [selectedWarehouse])
+    
+
+    function addNewLanes(e) {
+        e.preventDefault();
+        if (processing) return;
+
+        post(route('warehouse.edit.newLane'), responseHandler(() => {}, 'selected-warehouse-lanes', queryClient));
+    }
+
+    return <>
+        <AddWarehouseStructureForm inputData={data.lane_count} inputLabel={'Lane'} setData={val => setData("lane_count", val)} onConfirm={addNewLanes} processing={processing}/>
+        <DependentCard dataArray={lanesArray} dataParser={val => String.fromCharCode(64 + val) } activeCard={activeLane} onSelect={onSelect} isEditing={editing} onDelete={laneId => deleteLane(laneId)}/>
+    </>
+}
+
+const Bays = ({selectedWarehouse, selectedLane, activeBay, onSelect = () => {}, editing}) => {
+    const { data : bays = [] } = useQuery({
+        queryKey : ['selected-lane-bays', selectedWarehouse, selectedLane],
+        queryFn : () => axios.get(route('warehouse.get.bays', {warehouseId : selectedWarehouse, laneId : selectedLane})).then(res => res.data),
+        enabled : !!selectedLane
+    })
+
+    const {data, setData, processing, post} = useForm({
+        warehouse_id : selectedWarehouse,
+        lane : selectedLane,
+        bay_count : 1
+    })
+    
+    const queryClient = useQueryClient()
+
+    const {mutate : deleteBay, isPending} = reduceArchitecture('bay', () => {}, queryClient, 'selected-lane-bays', {warehouse_id : selectedWarehouse, lane : selectedLane})
+    
+    useEffect(() => {
+        setData('lane', selectedLane)
+    }, [selectedLane])
+
+
+    function addNewRows(e){
+        e.preventDefault()
+        
+        if(processing) return;
+
+        post(route('warehouse.edit.newBay'), responseHandler(() => {}, 'selected-lane-bays', queryClient))
+    }
+
+    return <>
+        <AddWarehouseStructureForm inputData={data.bay_count} inputLabel={"Bay"} setData={val => setData("bay_count", val)} onConfirm={addNewRows} processing={processing}/>
+        <DependentCard
+            dataArray={bays}
+            dataParser={val => val}
+            onSelect={onSelect}
+            activeCard={activeBay}
+            isEditing={editing}
+            onDelete={bay => deleteBay(bay)}
+        />
+    </>
+}
+
+const Level = ({selectedWarehouse, selectedLane, selectedBay, activeLevel, onSelect = () => {}, editing}) => {
+    const { data : levels = [] } = useQuery({
+        queryKey : ['selected-bay-levels', selectedWarehouse, selectedLane, selectedBay],
+        queryFn : () => axios.get(route('warehouse.get.levels', {warehouseId : selectedWarehouse, laneId : selectedLane, bayId : selectedBay})).then(res => res.data),
+        enabled : !!selectedBay
+    })
+
+    const {data, setData, processing, post} = useForm({
+        warehouse_id : selectedWarehouse,
+        lane : selectedLane,
+        bay : selectedBay,
+        level_count : 1
+    }) 
+
+    const queryClient = useQueryClient()
+
+    const {mutate : deleteLevel, isPending} = reduceArchitecture('level', () => {}, queryClient, 'selected-bay-levels', {warehouse_id : selectedWarehouse, lane : selectedLane, bay : selectedBay})
+
+    useEffect(() => {
+        setData('bay', selectedBay)
+        setData('lane', selectedLane)
+    }, [selectedLane, selectedBay])
+
+    function addNewLevels(e){
+        e.preventDefault()
+
+        if(processing) return;
+
+        post(route('warehouse.edit.newLevel'), responseHandler(() => {}, 'selected-bay-levels', queryClient))
+    }
+
+    return <>
+        <AddWarehouseStructureForm inputData={data.level_count} inputLabel={'Level'} setData={val => setData("level_count", val)} onConfirm={addNewLevels} processing={processing}/>
+        <DependentCard
+            dataArray={levels}
+            dataParser={val => val}
+            onSelect={onSelect}
+            activeCard={activeLevel}
+            isEditing={editing}
+            onDelete={level => deleteLevel(level)}
+        />
+    </>
+}
+
+const Basket = ({selectedWarehouse, selectedLane, selectedBay, selectedLevel, editing}) => {
+    const {data : baskets = []} = useQuery({
+        queryKey : ['select-level-baskets', selectedWarehouse, selectedLane, selectedBay, selectedLevel],
+        queryFn : () => axios.get(route('warehouse.get.baskets', {
+                warehouseId : selectedWarehouse, laneId : selectedLane, bayId : selectedBay, levelId : selectedLevel
+            })).then(res => res.data),
+        enabled : !!selectedLevel
+    })
+
+    const {data, setData, post, processing} = useForm({
+        warehouse_id : selectedWarehouse,
+        basket_count : 1
+    })
+
+    const queryClient = useQueryClient()
+
+    function addNewBasket(e){
+        e.preventDefault()
+
+        if(processing){
+            toast.error("Request in queue")
+            return
+        }
+
+        post(route('warehouse.edit.newBasket'), {
+            ...data,
+            lane : selectedLane,
+            bay : selectedBay,
+            level : selectedLevel, 
+        }, responseHandler(() => {}, 'select-level-baskets', queryClient))
+    }
+
+    const [basketToDelete, setBasketToDelete] = useState(null);
+    const {mutate : deleteBasket, isPending} = reduceArchitecture('basket', setBasketToDelete, queryClient, 'select-level-baskets')
+    
+
+    return <>
+        <AddWarehouseStructureForm inputData={data.basket_count} inputLabel={'Lane'} setData={val => setData("basket_count", val)} onConfirm={addNewBasket} processing={processing}/>
+        <div className="grid grid-cols-2 gap-4">
+        {
+            baskets &&
+            baskets.map(basket => {
+                return <div key={'basket_' + basket.id} className="bg-white border border-gray-200 rounded-lg p-4">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            {
+                                editing &&
+                                <DeleteActionButton onClick={() => setBasketToDelete(basket.id)}/>
+                            }
+                            <p className="text-xs text-gray-500">Basket {basket.basket}</p>
+                        </div>
+                        {
+                           basket.available ?   
+                                <p className="text-xs text-green-500 px-3 py-0.5 bg-green-100 rounded">Available</p>
+                            :
+                                <p className="text-xs text-red-500 px-3 py-0.5 bg-red-100 rounded">Assigned</p>
+                        }
+                    </div>
+                    <div className="grid grid-cols-5 my-2">
+                        <div className="border border-gray-300 h-11 p-2">
+                            <div className="size-full bg-red-400"></div>
+                        </div>
+                        <div className="border border-gray-300 h-11 p-2 text-center font-semibold text-xl">{basket.lane}</div>
+                        <div className="border border-gray-300 h-11 p-2 text-center font-semibold text-xl">{basket.bay}</div>
+                        <div className="border border-gray-300 h-11 p-2 text-center font-semibold text-xl">{basket.level}</div>
+                        <div className="border border-gray-300 h-11 p-2 text-center font-semibold text-xl">{basket.basket}</div>
+                    </div>
+                    
+                </div>
+            })
+        }
+        {
+            basketToDelete &&
+            <DeleteConfirmationModel
+                hideModel={() => setBasketToDelete(null)}
+                message="You want to delete this basket! Make sure material in this basket is migrated and is empty."
+                onConfirm={() => deleteBasket(basketToDelete)}
+                processing={isPending}
+            />
+        }
+        </div>
+    </>
+}
+
+const AddWarehouseStructureForm = ({inputData, inputLabel, setData = () => {}, onConfirm = () => {}, processing = false}) => {
+    return <div className="flex items-center justify-between border-b-2 border-gray-200 bg-white px-4 py-2 hover:bg-gray-50 cursor-pointer">
+        <Input id={inputLabel} className={'w-[50%] m-0'} label={inputLabel} type="number" value={inputData} onChange={e => setData(e.target.value)}/>
+        <SecondaryButton onClick={onConfirm}>
+            {
+                processing ? <LoadingSpinner className={'size-5'}/> : <HugeiconsIcon size={16} icon={Tick02Icon}/>
+            }
+        </SecondaryButton>
+    </div>
+}
+
+const DependentCard = ({dataArray = [], dataParser = () => {}, onSelect = () => {}, activeCard, isEditing=false, onDelete = () => {}}) => {
+    
+    return <>
+        {
+            dataArray &&
+            dataArray.map((item, idx) => {
+                return <div key={idx} onClick={ _ => onSelect(item)} className={`flex items-center justify-between border-b-2 border-gray-200 px-4 py-2  ${activeCard == item ? 'bg-gray-50' : 'hover:bg-gray-50 bg-white'} cursor-pointer`}>
+                    <p className="texts-sm font-semibold">{dataParser(item)}</p>
+                    <div className='flex gap-2 items-center'>
+                        {
+                            isEditing &&
+                            <DeleteActionButton onClick={() => onDelete(item)}/>
+                        }
+                        <HugeiconsIcon size={16} className="text-gray-400" icon={ArrowRight01Icon}/>
+                    </div>
+                </div>
+            })
+        }
+    </>
+}
+
+export default Warehouse
